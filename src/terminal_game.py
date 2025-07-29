@@ -1,9 +1,10 @@
 import curses
 import locale
+import os
+import passwordgen
 import random
 import string
-import passwordgen
-import os
+import time
 
 os.environ.setdefault('ESCDELAY', '25')  # Set ESCDELAY to 25ms
 locale.setlocale(locale.LC_ALL, '')
@@ -17,6 +18,7 @@ class TerminalGameBase:
         self.logged_in = False
         self.locked_out = False
         self.terminal_status = 'Accessible'
+        self.welcome_message = 'Welcome to Unit5 steam room control terminal'
         self.attempts = 4
         self.likeness = 0
         self.test_result = ''
@@ -42,8 +44,20 @@ class TerminalGameBase:
         self.cursor_x = 7
         self.cursor_y = 6
 
+        self._drawn_welcome_message = False
+
         self.init_curses()
         self.make_new_dataset()
+
+    def draw_welcome_message(self, stdscr):
+        if not self._drawn_welcome_message:
+            self._drawn_welcome_message = True
+            delay = 0.02
+        else:
+            delay = 0.0
+
+        self.draw_rolling_text(stdscr, self.welcome_message, delay)
+        time.sleep(delay * 50)
 
     def init_curses(self):
         self.stdscr = curses.initscr()
@@ -54,6 +68,12 @@ class TerminalGameBase:
         curses.init_pair(1, curses.COLOR_GREEN, curses.COLOR_BLACK)
         curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_GREEN)
         self.stdscr.attron(curses.color_pair(1))
+
+    def draw_rolling_text(self, stdscr, text, delay=0.05):
+        for char in text:
+            stdscr.addch(char)
+            stdscr.refresh()
+            time.sleep(delay)
 
     # ... All shared methods (make_new_dataset, update_cursor, get_cursor_pos_from_index, etc.) ...
 
@@ -276,6 +296,15 @@ class TerminalGameBase:
         for offset, letter in enumerate(list(text_to_scroll)):
             self.side_text[211 + offset] = letter
 
+    def reset_terminal(self, stdscr):
+        self.logged_in = False
+        self.locked_out = False
+        self.attempts = 4
+        self.terminal_status = 'Accessible'
+        self._drawn_welcome_message = False
+        self.make_new_dataset()
+        stdscr.clear()
+        self.draw_hack_screen(stdscr)
 
     def draw_terminal(self, stdscr):
 
@@ -284,67 +313,7 @@ class TerminalGameBase:
             stdscr.clear()
 
             if not self.locked_out and not self.logged_in:
-
-                self.update_cursor()
-                self.get_index_from_cursor_pos(self.cursor_y, self.cursor_x)
-                self.word_to_print = self.get_indices_of_selection()
-
-                # Test Selection, pass, incorrect, bonus, or lockout
-                # Also, "scroll" the printed side output up after testing
-                if self.key_pressed in (ord('e'), 10, curses.KEY_ENTER):
-                    self.terminal_status = self.test_selection()
-                    if self.terminal_status == 'Entry denied.':
-                        self.scroll_side_text(self.word_to_print)
-                        self.scroll_side_text(self.terminal_status)
-                        self.scroll_side_text('Likeness='+str(self.likeness))
-                    elif self.terminal_status == 'TERMINAL LOCKED' or \
-                            self.terminal_status == 'Password Accepted.':
-                        stdscr.nodelay(True)
-                    elif self.terminal_status == 'Tries Reset.' or \
-                            self.terminal_status == 'Dud Removed.':
-                        self.scroll_side_text(self.word_to_print)
-                        self.scroll_side_text(self.terminal_status)
-
-                stdscr.addstr('Welcome to ROBCO Industries (TM) Termlink\n\n')
-                stdscr.addstr('Password Required\n\n')
-                stdscr.addstr('Attempts Remaining:')
-
-                # Update attempts remaining after testing
-                for attempt in range(self.attempts):
-                    stdscr.addstr(u' \u2588'.encode(code))  # utf-8 FULL BLOCK █
-
-                # Show the "memory" dump
-                # With the selectable text wrapping in columns
-                for row in range(self.rows):
-                    stdscr.addstr(row + 6, 0, hex(self.address+(row * 12)).upper())
-                    stdscr.addstr(row + 6, 7, ''.join(self.selectable_text[12 * row:(12 * row) + 12]))
-                    stdscr.addstr(row + 6, 20, hex(self.address+row+16).upper())
-                    stdscr.addstr(row + 6, 27,''.join(self.selectable_text[(12 * row) + 192:(12 * row) + 204]))
-
-                # Highlight the appropriate characters
-                for i, _ in enumerate(self.highlightable_indices):
-                    self.y_row, self.x_col = self.get_cursor_pos_from_index(self.highlightable_indices[i])
-                    stdscr.chgat(self.y_row, self.x_col, 1, curses.color_pair(2))
-
-                # Show hidden location/password data for debugging
-                #stdscr.addstr(1, 20, str(self.word_start_locations))
-                #stdscr.addstr(1, 40, 'likeness=' + str(self.likeness))
-                #stdscr.addstr(2, 40, self.password)
-                #stdscr.addstr(3, 40, str(self.selection_index))
-                #stdscr.addstr(4, 40, str(self.get_cursor_pos_from_index(self.selection_index)))
-                #stdscr.addstr(5, 40, self.terminal_status)
-                #stdscr.addstr(5, 40, str(self.highlightable_indices))
-                #stdscr.addstr(5, 40, str(self.bonus_indices))
-
-                # Draw the side text of scrolling entries
-                for row in range(15):
-                    stdscr.addstr(row + 6, 40, ''.join(self.side_text[15 * row:(15 * row) + 15]))
-
-                stdscr.addstr(21, 40, '>' + self.word_to_print)
-                # Adding the blink attribute cleared the color attribute, so we need to add it again
-                # Multiple attributes for curses require a bitwise OR (go figure)
-                stdscr.addch('█', curses.A_BLINK | curses.color_pair(1))
-
+                self.draw_hack_screen(stdscr)
 
             elif self.locked_out:
                 # Only allow system reboot
@@ -353,9 +322,12 @@ class TerminalGameBase:
 
             elif self.logged_in:
                 # Allow "logging out" to reset the game
-                stdscr.addstr('Welcome to ROBCO Industries (TM) Termlink')
+                self.draw_welcome_message(stdscr)
                 stdscr.addstr(21, 0, self.terminal_status)
                 stdscr.addch('█', curses.A_BLINK | curses.color_pair(1))
+                if self.key_pressed in (ord('e'), 10, curses.KEY_ENTER):
+                    self.reset_terminal(stdscr)
+                    continue
 
             # Refresh the screen
             stdscr.refresh()
@@ -363,6 +335,67 @@ class TerminalGameBase:
             self.key_pressed = self.input_handler.get_key(stdscr)
             stdscr.nodelay(False)
 
+    def draw_hack_screen(self, stdscr):
+
+        self.update_cursor()
+        self.get_index_from_cursor_pos(self.cursor_y, self.cursor_x)
+        self.word_to_print = self.get_indices_of_selection()
+
+        # Test Selection, pass, incorrect, bonus, or lockout
+        # Also, "scroll" the printed side output up after testing
+        if self.key_pressed in (ord('e'), 10, curses.KEY_ENTER):
+            self.terminal_status = self.test_selection()
+            if self.terminal_status == 'Entry denied.':
+                self.scroll_side_text(self.word_to_print)
+                self.scroll_side_text(self.terminal_status)
+                self.scroll_side_text('Likeness='+str(self.likeness))
+            elif self.terminal_status == 'TERMINAL LOCKED' or \
+                    self.terminal_status == 'Password Accepted.':
+                stdscr.nodelay(True)
+            elif self.terminal_status == 'Tries Reset.' or \
+                    self.terminal_status == 'Dud Removed.':
+                self.scroll_side_text(self.word_to_print)
+                self.scroll_side_text(self.terminal_status)
+
+        self.draw_welcome_message(stdscr)
+        stdscr.addstr(3, 0, 'Password Required')
+        stdscr.addstr(4,0, 'Attempts Remaining:')
+         
+        # Update attempts remaining after testing
+        for attempt in range(self.attempts):
+            stdscr.addstr(u' \u2588'.encode(code))  # utf-8 FULL BLOCK █
+
+        # Show the "memory" dump
+        # With the selectable text wrapping in columns
+        for row in range(self.rows):
+            stdscr.addstr(row + 6, 0, hex(self.address+(row * 12)).upper())
+            stdscr.addstr(row + 6, 7, ''.join(self.selectable_text[12 * row:(12 * row) + 12]))
+            stdscr.addstr(row + 6, 20, hex(self.address+row+16).upper())
+            stdscr.addstr(row + 6, 27,''.join(self.selectable_text[(12 * row) + 192:(12 * row) + 204]))
+
+        # Highlight the appropriate characters
+        for i, _ in enumerate(self.highlightable_indices):
+            self.y_row, self.x_col = self.get_cursor_pos_from_index(self.highlightable_indices[i])
+            stdscr.chgat(self.y_row, self.x_col, 1, curses.color_pair(2))
+
+        # Show hidden location/password data for debugging
+        #stdscr.addstr(1, 20, str(self.word_start_locations))
+        #stdscr.addstr(1, 40, 'likeness=' + str(self.likeness))
+        #stdscr.addstr(2, 40, self.password)
+        #stdscr.addstr(3, 40, str(self.selection_index))
+        #stdscr.addstr(4, 40, str(self.get_cursor_pos_from_index(self.selection_index)))
+        #stdscr.addstr(5, 40, self.terminal_status)
+        #stdscr.addstr(5, 40, str(self.highlightable_indices))
+        #stdscr.addstr(5, 40, str(self.bonus_indices))
+
+        # Draw the side text of scrolling entries
+        for row in range(15):
+            stdscr.addstr(row + 6, 40, ''.join(self.side_text[15 * row:(15 * row) + 15]))
+
+        stdscr.addstr(21, 40, '>' + self.word_to_print)
+        # Adding the blink attribute cleared the color attribute, so we need to add it again
+        # Multiple attributes for curses require a bitwise OR (go figure)
+        stdscr.addch('█', curses.A_BLINK | curses.color_pair(1))
 
     def main(self):
         curses.wrapper(self.draw_terminal)
