@@ -8,10 +8,10 @@ import random
 import string
 import simpleaudio
 
-sfx_good = simpleaudio.WaveObject.from_wave_file('passgood.wav')
-sfx_bad = simpleaudio.WaveObject.from_wave_file('passbad.wav')
-sfx_dud = simpleaudio.WaveObject.from_wave_file('passdud.wav')
-sfx_reset = simpleaudio.WaveObject.from_wave_file('passreset.wav')
+sfx_good = simpleaudio.WaveObject.from_wave_file('sound/passgood.wav')
+sfx_bad = simpleaudio.WaveObject.from_wave_file('sound/passbad.wav')
+sfx_dud = simpleaudio.WaveObject.from_wave_file('sound/passdud.wav')
+sfx_reset = simpleaudio.WaveObject.from_wave_file('sound/passreset.wav')
 locale.setlocale(locale.LC_ALL, '')
 code = locale.getpreferredencoding()
 
