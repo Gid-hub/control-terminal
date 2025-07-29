@@ -1,24 +1,19 @@
-# -*- coding: utf-8 -*-
-"""This is a basic recreation of the RobCo terminal hacking mini-game
-found in the Bethesda Fallout games and is playable in any Unix shell"""
 import curses
-import passwordgen
 import locale
 import random
 import string
-import simpleaudio
+import passwordgen
+import os
 
-sfx_good = simpleaudio.WaveObject.from_wave_file('sound/passgood.wav')
-sfx_bad = simpleaudio.WaveObject.from_wave_file('sound/passbad.wav')
-sfx_dud = simpleaudio.WaveObject.from_wave_file('sound/passdud.wav')
-sfx_reset = simpleaudio.WaveObject.from_wave_file('sound/passreset.wav')
+os.environ.setdefault('ESCDELAY', '25')  # Set ESCDELAY to 25ms
 locale.setlocale(locale.LC_ALL, '')
 code = locale.getpreferredencoding()
 
-class TerminalGame:
-
-    def __init__(self):
-
+class TerminalGameBase:
+    def __init__(self, input_handler, sound_handler, hardware_handler=None):
+        self.input_handler = input_handler
+        self.sound_handler = sound_handler
+        self.hardware_handler = hardware_handler
         self.logged_in = False
         self.locked_out = False
         self.terminal_status = 'Accessible'
@@ -27,10 +22,10 @@ class TerminalGame:
         self.test_result = ''
         self.address = 0
         self.rows = 16
-        self.word_length = 5 # Password length from 4 to 14
+        self.word_length = 5
         self.num_words = 12
-        self.selectable_size = 384 # 16 rows of 12 char columns
-        self.side_text_size = 225 # 15 rows of 15 char columns
+        self.selectable_size = 384
+        self.side_text_size = 225
         self.max_spacing = 0
         self.word_list = []
         self.word_start_locations = []
@@ -47,15 +42,20 @@ class TerminalGame:
         self.cursor_x = 7
         self.cursor_y = 6
 
-        stdscr = curses.initscr()
+        self.init_curses()
+        self.make_new_dataset()
+
+    def init_curses(self):
+        self.stdscr = curses.initscr()
         curses.curs_set(False)
-        stdscr.clear()
-        stdscr.refresh()
+        self.stdscr.clear()
+        self.stdscr.refresh()
         curses.start_color()
         curses.init_pair(1, curses.COLOR_GREEN, curses.COLOR_BLACK)
         curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_GREEN)
-        stdscr.attron(curses.color_pair(1))
-        self.make_new_dataset()
+        self.stdscr.attron(curses.color_pair(1))
+
+    # ... All shared methods (make_new_dataset, update_cursor, get_cursor_pos_from_index, etc.) ...
 
     def make_new_dataset(self):
 
@@ -211,55 +211,54 @@ class TerminalGame:
         else: # Neither a letter or set of brackets found
             self.highlightable_indices.append(self.selection_index)
             return self.selectable_text[self.selection_index]
+        
+
+    # Replace direct calls to sfx_xxx.play() with self.sound_handler.play('good'), etc.
+    # Replace direct input handling with self.input_handler.get_key(self.stdscr)
 
     def test_selection(self):
-
         self.likeness = 0
         self.entry_denied = False
-
-        # Characters in a submission must match at the same index within a password
         if self.selectable_text[self.highlightable_indices[0]].isupper():
             for char_loc, idx in enumerate(self.highlightable_indices):
                 if self.selectable_text[idx] == self.password[char_loc]:
-                    self.likeness = self.likeness + 1
-            # Only the password will have maximum likeness
+                    self.likeness += 1
             if self.likeness == self.word_length:
                 self.logged_in = True
-                sfx_good.play()
+                self.sound_handler.play('good')
+                if self.hardware_handler:
+                    self.hardware_handler.on_success()
                 return 'Password Accepted.'
             else:
                 self.entry_denied = True
-        # Apply bonus action if a matching set of brackets is found
         elif self.selectable_text[self.highlightable_indices[0]] in ['(', '{', '[', '<'] and \
             len(self.highlightable_indices) > 1 and \
             self.highlightable_indices[0] not in self.bonus_indices:
-            # Randomly remove a dud word or reset attempts
             self.bonus_indices.append(self.highlightable_indices[0])
             if random.randint(0, 100) > 20:
                 self.dud = random.choice(self.word_start_locations)
                 self.word_start_locations.remove(self.dud)
                 for idx in range(self.word_length):
                     self.selectable_text[self.dud+idx] = '.'
-                sfx_dud.play()
+                self.sound_handler.play('dud')
                 return 'Dud Removed.'
             else:
                 self.attempts = 4
-                sfx_reset.play()
+                self.sound_handler.play('reset')
                 return 'Tries Reset.'
-        # There's neither a penalty nor a bonus for clicking a valid bracket pair again
         elif self.highlightable_indices[0] in self.bonus_indices:
             return ''
-        else: # Junk characters are automatically incorrect
+        else:
             self.entry_denied = True
 
         if self.entry_denied:
-            sfx_bad.play()
+            self.sound_handler.play('bad')
             if self.attempts > 1:
-                self.attempts = self.attempts - 1
+                self.attempts -= 1
                 return 'Entry denied.'
             else:
                 self.locked_out = True
-                return 'TERMINAL LOCKED' # PLEASE CONTACT ADMINISTRATOR
+                return 'TERMINAL LOCKED'
 
     def scroll_side_text(self, text_to_scroll):
 
@@ -277,9 +276,10 @@ class TerminalGame:
         for offset, letter in enumerate(list(text_to_scroll)):
             self.side_text[211 + offset] = letter
 
+
     def draw_terminal(self, stdscr):
 
-        while self.key_pressed is not ord('q'):
+        while self.key_pressed not in (ord('q'), 113, 27, curses.KEY_EXIT):
 
             stdscr.clear()
 
@@ -291,7 +291,7 @@ class TerminalGame:
 
                 # Test Selection, pass, incorrect, bonus, or lockout
                 # Also, "scroll" the printed side output up after testing
-                if self.key_pressed == ord('e'):
+                if self.key_pressed in (ord('e'), 10, curses.KEY_ENTER):
                     self.terminal_status = self.test_selection()
                     if self.terminal_status == 'Entry denied.':
                         self.scroll_side_text(self.word_to_print)
@@ -359,20 +359,10 @@ class TerminalGame:
 
             # Refresh the screen
             stdscr.refresh()
-
-            # getch() is blocking, so the program waits for input
-            self.key_pressed = stdscr.getch()
-            # Lock out or log in will set nodelay() to True, making getch non-blocking
-            # but we want to immediately revert it to wait for input and not constantly draw the terminal
+            # Use input_handler for all input
+            self.key_pressed = self.input_handler.get_key(stdscr)
             stdscr.nodelay(False)
 
+
     def main(self):
-        # Cleanly handle setup and close of curses within the shell
         curses.wrapper(self.draw_terminal)
-
-
-terminal = TerminalGame()
-
-if __name__ == "__main__":
-
-    terminal.main()
