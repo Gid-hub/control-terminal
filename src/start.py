@@ -1,14 +1,4 @@
-def is_raspberry_pi():
-    try:
-        from gpiozero import pi_info
-        return pi_info() is not None
-    except (ImportError, AttributeError):
-        return False
-
-def is_linux():
-    import platform
-    return platform.system() == 'Linux'
-
+from terminal_platform import is_raspberry_pi, is_linux
 if __name__ == "__main__":
     if is_raspberry_pi():
         from factories import create_raspi_game
@@ -19,9 +9,12 @@ if __name__ == "__main__":
         game = create_raspi_game(buttons, trinket_trigger)
         game.main()
     elif is_linux():
-        from factories import create_cmd_game
-        game = create_cmd_game()
-        game.main()
+        #from factories import create_cmd_game
+        #game = create_cmd_game()
+        #game.main()
+        from terminal_handler import run
+        run()
+
     else:
         print("Unsupported platform")
         exit(1)
