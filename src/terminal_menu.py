@@ -162,11 +162,12 @@ def run(stdscr) -> str:
     selection = 0
     options_count = len(MENU_OPTIONS)
     action = "no_action"
-    
+
     stdscr.nodelay(True)
 
-
-    while pytime.time() - entry_time < timeout:
+    import os
+    debug_mode = os.environ.get("DEBUG") is not None
+    while debug_mode or pytime.time() - entry_time < timeout:
         time_left = timeout - (pytime.time() - entry_time)
 
         curses.curs_set(0)  # Hide the cursor
@@ -205,7 +206,7 @@ def run(stdscr) -> str:
                 elif selection == 4:
                     break
                 elif selection == 5:
-                    return "reboot"
+                    return "logged_out"
             else:
                 action = "no_action"
     
@@ -221,11 +222,13 @@ def run(stdscr) -> str:
 
 def begin_terminal_menu():
     res = curses.wrapper(run)
-    del print_maintenance.start_time
-    del run.entry_time
-    del print_logs.start_time
+    if hasattr(print_maintenance, "start_time"):
+        del print_maintenance.start_time
+    if hasattr(run, "entry_time"):
+        del run.entry_time
+    if hasattr(print_logs, "start_time"):
+        del print_logs.start_time
 
     if res == "exit":
         exit(0)
-        
     return res
