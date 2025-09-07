@@ -312,28 +312,19 @@ class Memory:
     def hack(self, stdscr):
 
         while self.key_pressed not in (ord('q'), 113, 27, curses.KEY_EXIT):
-
-            stdscr.clear()
-
+            # Removed stdscr.clear() to minimize flashing
             if not self.locked_out and not self.logged_in:
                 self.draw_hack_screen(stdscr)
-
             elif self.locked_out:
                 return "locked_out"
-
             elif self.logged_in:
                 return "logged_in"
-
-            # Refresh the screen
             stdscr.refresh()
-            # Use input_handler for all input
             self.key_pressed = self.input_handler.get_key(stdscr)
             stdscr.nodelay(False)
-
         return "exit"
 
     def draw_hack_screen(self, stdscr):
-
         self.update_cursor()
         self.get_index_from_cursor_pos(self.cursor_y, self.cursor_x)
         self.word_to_print = self.get_indices_of_selection()
@@ -354,45 +345,38 @@ class Memory:
                 self.scroll_side_text(self.word_to_print)
                 self.scroll_side_text(self.terminal_status)
 
-        self.draw_welcome_message(stdscr)
+        # Only draw the welcome message once, not on every redraw
+        if not self._drawn_welcome_message:
+            self.draw_welcome_message(stdscr)
         stdscr.addstr(3, 0, 'Password Required')
         stdscr.addstr(4,0, 'Attempts Remaining:')
-         
-        # Update attempts remaining after testing
+        # Draw attempts blocks, always overwrite the area
+        attempts_str = ''
         for attempt in range(self.attempts):
-            stdscr.addstr(u' \u2588'.encode(code))  # utf-8 FULL BLOCK █
-
-        # Show the "memory" dump
-        # With the selectable text wrapping in columns
+            attempts_str += ' ' + '\u2588'  # Unicode FULL BLOCK █
+        # Pad with spaces to clear previous blocks (max 4 attempts)
+        attempts_str = attempts_str.ljust(12)
+        stdscr.addstr(4, 20, attempts_str)
+        # ...existing code...
         for row in range(self.rows):
             stdscr.addstr(row + 6, 0, hex(self.address+(row * 12)).upper())
             stdscr.addstr(row + 6, 7, ''.join(self.selectable_text[12 * row:(12 * row) + 12]))
             stdscr.addstr(row + 6, 20, hex(self.address+row+16).upper())
             stdscr.addstr(row + 6, 27,''.join(self.selectable_text[(12 * row) + 192:(12 * row) + 204]))
-
-        # Highlight the appropriate characters
+        # ...existing code...
         for i, _ in enumerate(self.highlightable_indices):
             self.y_row, self.x_col = self.get_cursor_pos_from_index(self.highlightable_indices[i])
             stdscr.chgat(self.y_row, self.x_col, 1, curses.color_pair(2))
-
-        # Show hidden location/password data for debugging
-        #stdscr.addstr(1, 20, str(self.word_start_locations))
-        #stdscr.addstr(1, 40, 'likeness=' + str(self.likeness))
-        #stdscr.addstr(2, 40, self.password)
-        #stdscr.addstr(3, 40, str(self.selection_index))
-        #stdscr.addstr(4, 40, str(self.get_cursor_pos_from_index(self.selection_index)))
-        #stdscr.addstr(5, 40, self.terminal_status)
-        #stdscr.addstr(5, 40, str(self.highlightable_indices))
-        #stdscr.addstr(5, 40, str(self.bonus_indices))
-
-        # Draw the side text of scrolling entries
+        # ...existing code...
         for row in range(15):
             stdscr.addstr(row + 6, 40, ''.join(self.side_text[15 * row:(15 * row) + 15]))
-
-        stdscr.addstr(21, 40, '> ' + self.word_to_print)
-        # Adding the blink attribute cleared the color attribute, so we need to add it again
-        # Multiple attributes for curses require a bitwise OR (go figure)
-        stdscr.addch('█', curses.A_BLINK | curses.color_pair(1))
+        # Draw input area, always overwrite with spaces after entry
+        max_input_len = 15
+        input_str = '> ' + self.word_to_print
+        input_str = input_str.ljust(max_input_len)
+        stdscr.addstr(21, 40, input_str)
+        # Draw a single blinking block just right of the current word to print
+        stdscr.addch(21, 42 + len(self.word_to_print), '\u2588', curses.A_BLINK | curses.color_pair(1))
 
 
 def run(stdscr) -> str:
