@@ -1,11 +1,8 @@
+
 import curses
 import time as pytime
+import string_table
 
-STRING_1 = "TERMINAL LOCKED"
-STRING_2 = "PLEASE CONTACT ADMINISTRATOR"
-STRING_3 = "REBOOTING SYSTEM IN"
-STRING_4 = "SECONDS"
-STRING_5 = "REBOOTING SYSTEM"
 TIMEOUT_SECONDS = 5
 
 def print_centered(stdscr, text):
@@ -28,20 +25,28 @@ def run(stdscr) -> str:
 
         stdscr.erase()
         stdscr.move(int(height / 2 -2), 0)
-        print_centered(stdscr, STRING_1)
+        print_centered(stdscr, string_table.get_string('terminal_locked'))
 
         stdscr.move(int(height / 2), 0)
-        print_centered(stdscr, STRING_2)
+        print_centered(stdscr, string_table.get_string('contact_admin'))
 
         stdscr.move(int(height - 3), 0)
-        timeout_str = STRING_3 + " " + f"{time_left:.1f}" + " " + STRING_4
+        timeout_str = (
+            string_table.get_string('rebooting_in')
+            + " " + f"{time_left:.1f}" + " "
+            + string_table.get_string('seconds')
+        )
         print_centered(stdscr, timeout_str)
 
         pytime.sleep(0.1)
         stdscr.refresh()
 
     stdscr.clear()
-    stdscr.addstr(int(height / 2), int(width / 2 - len(STRING_5) / 2), STRING_5)
+    stdscr.addstr(
+        int(height / 2),
+        int(width / 2 - len(string_table.get_string('rebooting')) / 2),
+        string_table.get_string('rebooting')
+    )
     stdscr.refresh()
     pytime.sleep(3)  # Give a moment to see the message before exiting
     stdscr.clear()

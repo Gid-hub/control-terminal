@@ -8,6 +8,7 @@ import time
 
 from input_handler import create_input_handler
 from sound_handler import SimpleAudioHandler
+from terminal_locked import print_centered
 
 os.environ.setdefault('ESCDELAY', '25')  # Set ESCDELAY to 25ms
 locale.setlocale(locale.LC_ALL, '')
@@ -21,7 +22,8 @@ class Memory:
         self.logged_in = False
         self.locked_out = False
         self.terminal_status = 'Accessible'
-        self.welcome_message = 'Welcome to Unit5 steam room control terminal'
+        import string_table
+        self.string_table = string_table
         self.attempts = 4
         self.likeness = 0
         self.test_result = ''
@@ -58,8 +60,7 @@ class Memory:
             delay = 0.02
         else:
             delay = 0.0
-
-        self.draw_rolling_text(stdscr, self.welcome_message, delay)
+        self.draw_rolling_text(stdscr, self.string_table.get_string('welcome_message'), delay)
         time.sleep(delay * 50)
 
     def init_curses(self):
@@ -251,7 +252,7 @@ class Memory:
                 self.sound_handler.play('good')
                 if self.hardware_handler:
                     self.hardware_handler.on_success()
-                return 'Password Accepted.'
+                return self.string_table.get_string('password_accepted')
             else:
                 self.entry_denied = True
         elif self.selectable_text[self.highlightable_indices[0]] in ['(', '{', '[', '<'] and \
@@ -264,11 +265,11 @@ class Memory:
                 for idx in range(self.word_length):
                     self.selectable_text[self.dud+idx] = '.'
                 self.sound_handler.play('dud')
-                return 'Dud Removed.'
+                return self.string_table.get_string('dud_removed')
             else:
                 self.attempts = 4
                 self.sound_handler.play('reset')
-                return 'Tries Reset.'
+                return self.string_table.get_string('tries_reset')
         elif self.highlightable_indices[0] in self.bonus_indices:
             return ''
         else:
@@ -278,26 +279,31 @@ class Memory:
             self.sound_handler.play('bad')
             if self.attempts > 1:
                 self.attempts -= 1
-                return 'Entry denied.'
+                return self.string_table.get_string('entry_denied')
             else:
                 self.locked_out = True
-                return 'TERMINAL LOCKED'
+                return self.string_table.get_string('terminal_locked')
 
     def scroll_side_text(self, text_to_scroll):
+        SIDE_PANEL_WIDTH = 25
+        SIDE_PANEL_ROWS = 15
+        # Ensure side_text is the correct size
+        if len(self.side_text) != SIDE_PANEL_WIDTH * SIDE_PANEL_ROWS:
+            self.side_text = [' '] * (SIDE_PANEL_WIDTH * SIDE_PANEL_ROWS)
 
-        for col in range (14):
-            self.side_text[0 + col] = ' '
-        for row in range(14):
-            # Copy the next row of characters onto the current row of characters
-            self.side_text[row * 15:(row * 15) + 15] = \
-                self.side_text[(row + 1) * 15: ((row + 1) * 15) + 15]
-            # Clear the copied row since next row doesn't necessarily overwrite all spots
-            self.side_text[(row + 1) * 15: ((row + 1) * 15) + 15] = '               '
+        # Shift all lines up by one (except the last)
+        for row in range(SIDE_PANEL_ROWS - 1):
+            start = row * SIDE_PANEL_WIDTH
+            end = start + SIDE_PANEL_WIDTH
+            next_start = (row + 1) * SIDE_PANEL_WIDTH
+            next_end = next_start + SIDE_PANEL_WIDTH
+            self.side_text[start:end] = self.side_text[next_start:next_end]
 
-        self.side_text[210] = '>'
-        # Copy the player's entry separately as the last line
-        for offset, letter in enumerate(list(text_to_scroll)):
-            self.side_text[211 + offset] = letter
+        # Write the new string left-aligned, padded to width
+        line = '> ' + text_to_scroll
+        line = line[:SIDE_PANEL_WIDTH]  # Truncate if too long
+        line = line.ljust(SIDE_PANEL_WIDTH)
+        self.side_text[-SIDE_PANEL_WIDTH:] = list(line)
 
     def reset_terminal(self, stdscr):
         self.logged_in = False
@@ -324,6 +330,17 @@ class Memory:
             stdscr.nodelay(False)
         return "exit"
 
+    def print_header(self, stdscr):
+        size = stdscr.getmaxyx()
+        height, width = size
+        stdscr.move(0, 0)
+        print_centered(stdscr, self.string_table.get_string('header_1'))
+
+        stdscr.move(1, 0)
+        print_centered(stdscr, self.string_table.get_string('header_2'))
+
+        stdscr.move(2, 0)
+
     def draw_hack_screen(self, stdscr):
         self.update_cursor()
         self.get_index_from_cursor_pos(self.cursor_y, self.cursor_x)
@@ -333,23 +350,24 @@ class Memory:
         # Also, "scroll" the printed side output up after testing
         if self.key_pressed in (ord('e'), 10, curses.KEY_ENTER):
             self.terminal_status = self.test_selection()
-            if self.terminal_status == 'Entry denied.':
+            if self.terminal_status == self.string_table.get_string('entry_denied'):
                 self.scroll_side_text(self.word_to_print)
                 self.scroll_side_text(self.terminal_status)
-                self.scroll_side_text('Likeness='+str(self.likeness))
-            elif self.terminal_status == 'TERMINAL LOCKED' or \
-                    self.terminal_status == 'Password Accepted.':
+                self.scroll_side_text(self.string_table.get_string('likeness') + str(self.likeness))
+            elif self.terminal_status == self.string_table.get_string('terminal_locked') or \
+                    self.terminal_status == self.string_table.get_string('password_accepted'):
                 stdscr.nodelay(True)
-            elif self.terminal_status == 'Tries Reset.' or \
-                    self.terminal_status == 'Dud Removed.':
+            elif self.terminal_status == self.string_table.get_string('tries_reset') or \
+                    self.terminal_status == self.string_table.get_string('dud_removed'):
                 self.scroll_side_text(self.word_to_print)
                 self.scroll_side_text(self.terminal_status)
 
         # Only draw the welcome message once, not on every redraw
-        if not self._drawn_welcome_message:
-            self.draw_welcome_message(stdscr)
-        stdscr.addstr(3, 0, 'Password Required')
-        stdscr.addstr(4,0, 'Attempts Remaining:')
+        self.print_header(stdscr)
+        #if not self._drawn_welcome_message:
+        #    self.draw_welcome_message(stdscr)
+        stdscr.addstr(3, 0, self.string_table.get_string('password_required'))
+        stdscr.addstr(4,0, self.string_table.get_string('attempts_remaining'))
         # Draw attempts blocks, always overwrite the area
         attempts_str = ''
         for attempt in range(self.attempts):
@@ -359,9 +377,9 @@ class Memory:
         stdscr.addstr(4, 20, attempts_str)
         # ...existing code...
         for row in range(self.rows):
-            stdscr.addstr(row + 6, 0, hex(self.address+(row * 12)).upper())
+            stdscr.addstr(row + 6, 0, hex(self.address+(row * 24)).upper())
             stdscr.addstr(row + 6, 7, ''.join(self.selectable_text[12 * row:(12 * row) + 12]))
-            stdscr.addstr(row + 6, 20, hex(self.address+row+16).upper())
+            stdscr.addstr(row + 6, 20, hex(self.address+row*24+12).upper())
             stdscr.addstr(row + 6, 27,''.join(self.selectable_text[(12 * row) + 192:(12 * row) + 204]))
         # ...existing code...
         for i, _ in enumerate(self.highlightable_indices):
@@ -369,7 +387,7 @@ class Memory:
             stdscr.chgat(self.y_row, self.x_col, 1, curses.color_pair(2))
         # ...existing code...
         for row in range(15):
-            stdscr.addstr(row + 6, 40, ''.join(self.side_text[15 * row:(15 * row) + 15]))
+            stdscr.addstr(row + 6, 40, ''.join(self.side_text[25 * row:(25 * row) + 25]))
         # Draw input area, always overwrite with spaces after entry
         max_input_len = 15
         input_str = '> ' + self.word_to_print

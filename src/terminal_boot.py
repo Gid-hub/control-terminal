@@ -19,8 +19,9 @@ def run(stdscr) -> str:
     init_curses(stdscr)
 
     boot_lines = [
-        "ROBco Industries (TM) Boot Agent v2.3",
-        "Copyright 2075 ROBco Industries",
+        "High Quantum Industries (TM) Boot Agent v2.3",
+        "Copyright 1917 High Quantum Industries",
+        "Developed for Västerås Steam Power Plant",
         "",
         "System BIOS v4.2 initializing...",
         "Performing POST... [OK]",
