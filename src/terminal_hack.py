@@ -69,8 +69,9 @@ class Memory:
         self.stdscr.clear()
         self.stdscr.refresh()
         curses.start_color()
-        curses.init_pair(1, curses.COLOR_GREEN, curses.COLOR_BLACK)
-        curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_GREEN)
+        curses.init_color(9, 1000, 600, 0)
+        curses.init_pair(1, 9, curses.COLOR_BLACK)
+        curses.init_pair(2, curses.COLOR_BLACK, 9)
         self.stdscr.attron(curses.color_pair(1))
 
     def draw_rolling_text(self, stdscr, text, delay=0.05):
