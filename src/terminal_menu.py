@@ -161,6 +161,7 @@ def print_users(stdscr, user_list_selection=0):
         ("H.Pettersson",  "spak_pl4tt"),
         ("R.Westerlund",  "5kydd_hju1"),
         ("H.Bokvist",     "r4tt_mutt3r"),
+        ("Bokgren",       "c0ld_play"),
         ("N.Dahlbäck",    "plint_hyl54"),
         ("B.Eriksson",    "bult_koppl1ng"),
         ("N.Wegemo",      "kr4f7_lucka"),

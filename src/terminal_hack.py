@@ -390,12 +390,15 @@ class Memory:
         for row in range(15):
             stdscr.addstr(row + 6, 40, ''.join(self.side_text[25 * row:(25 * row) + 25]))
         # Draw input area, always overwrite with spaces after entry
-        max_input_len = 15
-        input_str = '> ' + self.word_to_print
+        max_input_len = 20
+        # Only show up to max_input_len - 2 chars (for '> ' prefix)
+        visible_word = self.word_to_print[:max_input_len - 2]
+        input_str = '> ' + visible_word
         input_str = input_str.ljust(max_input_len)
         stdscr.addstr(21, 40, input_str)
-        # Draw a single blinking block just right of the current word to print
-        stdscr.addch(21, 42 + len(self.word_to_print), '\u2588', curses.A_BLINK | curses.color_pair(1))
+        # Draw a single blinking block just right of the last visible char
+        cursor_pos = 42 + len(visible_word)
+        stdscr.addch(21, cursor_pos, '\u2588', curses.A_BLINK | curses.color_pair(1))
 
 
 def run(stdscr) -> str:
